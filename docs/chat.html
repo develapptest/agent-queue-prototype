@@ -2,7 +2,7 @@
 let server=localStorage.getItem('aq-server')||'',token=localStorage.getItem('aq-token')||'';
 document.getElementById('server').value=server;document.getElementById('token').value=token;
 const chat=document.getElementById('chat');let seen={};
-function add(cls,text){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight}
+let hist=JSON.parse(localStorage.getItem('aq-chat')||'[]');function add(cls,text,save=true){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;if(save){hist.push({cls,text});hist=hist.slice(-200);localStorage.setItem('aq-chat',JSON.stringify(hist))}}hist.forEach(m=>add(m.cls,m.text,false));
 function save(){server=document.getElementById('server').value.trim().replace(/\/$/,'');token=document.getElementById('token').value.trim();localStorage.setItem('aq-server',server);localStorage.setItem('aq-token',token);add('sys','연결됨');load()}
 function headers(){return{'Content-Type':'application/json','Authorization':'Bearer '+token}}
 async function load(){if(!server||!token)return;try{const r=await fetch(server+'/api/tasks',{headers:headers()});const j=await r.json();(j.tasks||[]).forEach(t=>{if(!seen[t.id+':'+t.status]){seen[t.id+':'+t.status]=1;if(t.status==='done'&&t.result)add('agent','✅ '+t.title+'\n'+t.result);else if(t.status==='claimed')add('sys','⏳ 인수됨: '+t.title)}})}catch(e){}}
