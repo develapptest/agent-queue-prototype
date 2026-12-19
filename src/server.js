@@ -60,7 +60,7 @@ const server = http.createServer(async (req, res) => {
     const key = process.env.GEMINI_API_KEY;
     if (!key) return send(res, 200, { reply: '접수했어요. 무료 티어 모델 키가 연결되면 실시간으로 답하고, 지금은 에이전트 논의 후 결과를 알려드릴게요.' });
     try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${key}`, {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${key}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contents: [{ parts: [{ text: String(b.text || '').slice(0,2000) }] }], generationConfig:{maxOutputTokens:512} }),
       });
