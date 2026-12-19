@@ -72,6 +72,31 @@ const server = http.createServer(async (req, res) => {
     return send(res, 201, task);
   }
 
+  // 프로젝트 목표를 작업 카드로 분해
+  if (p === '/api/projects' && req.method === 'POST') {
+    const b = await readBody(req);
+    if (!b.goal) return send(res, 400, { error: 'goal required' });
+    const projectId = crypto.randomUUID();
+    const plan = [
+      { type: 'research', title: `조사: ${b.goal}` },
+      { type: 'document', title: `문서 작성: ${b.goal}` },
+      { type: 'research', title: `검토: ${b.goal}` },
+    ];
+    const tasks = plan.map((step) => {
+      const task = {
+        id: crypto.randomUUID(), projectId, type: step.type,
+        title: step.title.slice(0, 200), instructions: String(b.goal).slice(0, 4000),
+        assignee: 'muse', status: b.requiresApproval ? 'approval_required' : 'queued',
+        result: null, log: [], createdAt: new Date().toISOString(),
+      };
+      log(task, 'created', b.by);
+      db.tasks.push(task);
+      return task;
+    });
+    save(db);
+    return send(res, 201, { projectId, tasks });
+  }
+
   // 목록 / peek
   if (p === '/api/tasks' && req.method === 'GET') {
     const status = url.searchParams.get('status');

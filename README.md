@@ -17,6 +17,7 @@ AGENT_QUEUE_TOKEN=원하는-토큰 node src/server.js
 
 ```bash
 node tests/smoke.test.js
+node tests/e2e.test.js
 ```
 
 ## API
@@ -25,6 +26,7 @@ node tests/smoke.test.js
 
 | 메서드 | 경로 | 설명 |
 |---|---|---|
+| POST | /api/projects | 프로젝트 목표를 조사·문서·검토 작업으로 분해 |
 | POST | /api/tasks | 작업 등록. type은 research, document, code, pickle_call, pickle_web 중 하나 |
 | GET | /api/tasks?status=&assignee= | 작업 목록 (peek) |
 | POST | /api/take | 가장 오래된 대기 작업 인수 (claimed) |
@@ -54,3 +56,11 @@ pickle_call, pickle_web 작업은 피클 담당으로 자동 배정된다.
 
 - 폴링 지연, 뮤즈·피클 무료 한도가 처리량 상한이다.
 - 개인용 구조다. 서비스화하려면 실행 엔진을 API 모델과 BYOK로 교체하고 큐 인터페이스는 재사용한다.
+
+## 워커
+
+```bash
+QUEUE_URL=http://localhost:8787 AGENT_QUEUE_TOKEN=토큰 node src/worker.js
+```
+
+큐를 폴링해 작업을 인수, 실행, 검토, 완료까지 처리한다. 실제 운영에서는 뮤즈 예약 작업이 이 역할을 맡는다.
