@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Queue Board</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f6f7f9; color: #111; }
+  h1 { font-size: 20px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .col { background: #fff; border: 1px solid #ddd; border-radius: 12px; padding: 10px; min-height: 120px; }
+  .col h2 { font-size: 14px; margin: 0 0 8px; }
+  .card { border: 1px solid #e3e3e3; border-radius: 8px; padding: 8px; margin-bottom: 8px; font-size: 13px; }
+  .meta { color: #666; font-size: 12px; }
+  form { background: #fff; border: 1px solid #ddd; border-radius: 12px; padding: 12px; margin-bottom: 16px; display: grid; gap: 8px; }
+  input, select, textarea, button { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid #ccc; }
+  button { background: #111; color: #fff; border: none; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>멀티 에이전트 작업 보드</h1>
+<form id="new">
+  <input name="title" placeholder="작업 제목" required>
+  <select name="type">
+    <option value="research">research (뮤즈 조사)</option>
+    <option value="document">document (뮤즈 문서)</option>
+    <option value="code">code (뮤즈 코드)</option>
+    <option value="pickle_call">pickle_call (피클 전화)</option>
+    <option value="pickle_web">pickle_web (피클 국내 사이트)</option>
+  </select>
+  <textarea name="instructions" placeholder="지시 내용"></textarea>
+  <label><input type="checkbox" name="requiresApproval"> 승인 후 실행</label>
+  <button>작업 등록</button>
+</form>
+<div class="cols" id="cols"></div>
+<script>
+const TOKEN = localStorage.getItem('aq_token') || prompt('API 토큰을 입력하세요 (기본 dev-token-change-me)') || '';
+localStorage.setItem('aq_token', TOKEN);
+const COLS = [['approval_required','승인 대기'],['queued','대기'],['claimed','인수됨'],['running','실행 중'],['review','검토 중'],['done','완료'],['failed','실패']];
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + TOKEN } });
+  return r.json();
+}
+async function render() {
+  const { tasks } = await api('/api/tasks');
+  document.getElementById('cols').innerHTML = COLS.map(([key, label]) => `
+    <div class="col"><h2>${label}</h2>
+    ${tasks.filter(t => t.status === key).map(t => `
+      <div class="card"><b>${t.title}</b>
+      <div class="meta">${t.type} · 담당 ${t.assignee}</div>
+      ${t.result ? `<div>${t.result.slice(0, 200)}</div>` : ''}
+      ${key === 'approval_required' ? `<button onclick="approve('${t.id}')">승인</button>` : ''}
+      </div>`).join('')}
+    </div>`).join('');
+}
+async function approve(id) { await api(`/api/tasks/${id}/approve`, { method: 'POST', body: JSON.stringify({ by: 'user' }) }); render(); }
+document.getElementById('new').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  await api('/api/tasks', { method: 'POST', body: JSON.stringify({
+    title: f.get('title'), type: f.get('type'), instructions: f.get('instructions'),
+    requiresApproval: f.get('requiresApproval') === 'on', by: 'user',
+  })});
+  e.target.reset(); render();
+});
+render(); setInterval(render, 5000);
+</script>
+</body>
+</html>

@@ -1,0 +1,128 @@
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const PORT = process.env.PORT || 8787;
+const TOKEN = process.env.AGENT_QUEUE_TOKEN || 'dev-token-change-me';
+const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, '..', 'data.json');
+
+const TASK_TYPES = ['research', 'document', 'code', 'pickle_call', 'pickle_web'];
+const STATUSES = ['approval_required', 'queued', 'claimed', 'running', 'review', 'done', 'failed'];
+const TRANSITIONS = {
+  approval_required: ['queued', 'failed'],
+  queued: ['claimed', 'failed'],
+  claimed: ['running', 'failed'],
+  running: ['review', 'done', 'failed'],
+  review: ['done', 'queued', 'failed'],
+  done: [],
+  failed: ['queued'],
+};
+
+function load() {
+  try { return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); }
+  catch { return { tasks: [] }; }
+}
+function save(db) { fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2)); }
+let db = load();
+
+function send(res, code, body) {
+  const text = typeof body === 'string' ? body : JSON.stringify(body);
+  res.writeHead(code, { 'Content-Type': typeof body === 'string' ? 'text/html; charset=utf-8' : 'application/json' });
+  res.end(text);
+}
+function readBody(req) {
+  return new Promise((resolve) => {
+    let data = '';
+    req.on('data', (c) => { data += c; });
+    req.on('end', () => { try { resolve(JSON.parse(data || '{}')); } catch { resolve({}); } });
+  });
+}
+function authed(req) { return req.headers.authorization === `Bearer ${TOKEN}`; }
+function log(task, event, by) { task.log.push({ at: new Date().toISOString(), event, by: by || 'system' }); }
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const p = url.pathname;
+
+  if (p === '/' && req.method === 'GET') {
+    return send(res, 200, fs.readFileSync(path.join(__dirname, 'board.html'), 'utf8'));
+  }
+  if (!p.startsWith('/api/')) return send(res, 404, { error: 'not found' });
+  if (!authed(req)) return send(res, 401, { error: 'unauthorized' });
+
+  // 작업 등록
+  if (p === '/api/tasks' && req.method === 'POST') {
+    const b = await readBody(req);
+    if (!TASK_TYPES.includes(b.type)) return send(res, 400, { error: `type must be one of ${TASK_TYPES.join(', ')}` });
+    if (!b.title || typeof b.title !== 'string') return send(res, 400, { error: 'title required' });
+    const task = {
+      id: crypto.randomUUID(),
+      type: b.type,
+      title: b.title.slice(0, 200),
+      instructions: String(b.instructions || '').slice(0, 4000),
+      assignee: b.assignee || (b.type.startsWith('pickle') ? 'pickle' : 'muse'),
+      status: b.requiresApproval ? 'approval_required' : 'queued',
+      result: null,
+      log: [],
+      createdAt: new Date().toISOString(),
+    };
+    log(task, 'created', b.by);
+    db.tasks.push(task); save(db);
+    return send(res, 201, task);
+  }
+
+  // 목록 / peek
+  if (p === '/api/tasks' && req.method === 'GET') {
+    const status = url.searchParams.get('status');
+    const assignee = url.searchParams.get('assignee');
+    let tasks = db.tasks;
+    if (status) tasks = tasks.filter((t) => t.status === status);
+    if (assignee) tasks = tasks.filter((t) => t.assignee === assignee);
+    return send(res, 200, { tasks });
+  }
+
+  // 인수 (take): 가장 오래된 queued 작업을 claimed로
+  if (p === '/api/take' && req.method === 'POST') {
+    const b = await readBody(req);
+    const task = db.tasks.find((t) => t.status === 'queued' && (!b.assignee || t.assignee === b.assignee));
+    if (!task) return send(res, 200, { task: null });
+    task.status = 'claimed';
+    log(task, 'claimed', b.by || task.assignee);
+    save(db);
+    return send(res, 200, { task });
+  }
+
+  const m = p.match(/^\/api\/tasks\/([\w-]+)\/(approve|status|reply)$/);
+  if (m && req.method === 'POST') {
+    const task = db.tasks.find((t) => t.id === m[1]);
+    if (!task) return send(res, 404, { error: 'task not found' });
+    const b = await readBody(req);
+    if (m[2] === 'approve') {
+      if (task.status !== 'approval_required') return send(res, 409, { error: 'not awaiting approval' });
+      task.status = 'queued'; log(task, 'approved', b.by);
+    } else if (m[2] === 'status') {
+      if (!STATUSES.includes(b.status)) return send(res, 400, { error: 'invalid status' });
+      if (!TRANSITIONS[task.status].includes(b.status)) {
+        return send(res, 409, { error: `cannot move ${task.status} -> ${b.status}` });
+      }
+      task.status = b.status; log(task, `status:${b.status}`, b.by);
+    } else if (m[2] === 'reply') {
+      if (!['claimed', 'running', 'review'].includes(task.status)) {
+        return send(res, 409, { error: `cannot reply in status ${task.status}` });
+      }
+      task.result = String(b.result || '').slice(0, 20000);
+      task.status = b.needsReview ? 'review' : 'done';
+      log(task, 'reply', b.by);
+    }
+    save(db);
+    return send(res, 200, task);
+  }
+
+  return send(res, 404, { error: 'not found' });
+});
+
+if (require.main === module) {
+  server.listen(PORT, () => console.log(`agent-queue listening on http://localhost:${PORT}`));
+}
+module.exports = { server, TASK_TYPES, STATUSES, TRANSITIONS };
