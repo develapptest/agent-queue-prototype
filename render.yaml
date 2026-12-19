@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: agent-queue-relay
+    runtime: node
+    plan: free
+    buildCommand: echo ok
+    startCommand: node src/server.js
+    envVars:
+      - key: AGENT_QUEUE_TOKEN
+        generateValue: true
+      - key: PORT
+        value: 10000

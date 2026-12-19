@@ -1,27 +1,38 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>멀티 에이전트 작업 보드</title>
 <style>body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}header{padding:20px}main{padding:0 20px 20px}
-input,button{padding:10px;border-radius:8px;border:1px solid #334155}input{width:min(520px,70vw);background:#1e293b;color:#fff}
-button{background:#2563eb;color:#fff;cursor:pointer}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:16px}
-.col{background:#1e293b;border-radius:12px;padding:12px;min-height:160px}.card{background:#0f172a;border:1px solid #334155;border-radius:10px;padding:10px;margin:8px 0}
-small{color:#94a3b8}.row{display:flex;gap:8px;flex-wrap:wrap}</style></head><body>
-<header><h1>멀티 에이전트 작업 보드</h1><p>프로젝트 목표를 넣으면 조사·문서·검토 작업으로 분해됩니다. 워커 실행은 시뮬레이션이며, 실제 수행은 뮤즈 예약 작업 폴링으로 연결됩니다.</p>
-<div class="row"><input id="goal" placeholder="프로젝트 목표 입력"><button onclick="addProject()">분해</button>
-<button onclick="runWorker()">워커 실행</button><button onclick="resetAll()">초기화</button></div></header>
+input,button{padding:10px;border-radius:8px;border:1px solid #334155}input{background:#1e293b;color:#fff}
+#goal{width:min(520px,70vw)}button{background:#2563eb;color:#fff;cursor:pointer}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:16px}
+.col{background:#1e293b;border-radius:12px;padding:12px;min-height:160px}.card{background:#0f172a;border:1px solid #334155;border-radius:10px;padding:10px;margin:8px 0;white-space:pre-wrap;word-break:break-word}
+small{color:#94a3b8}.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.badge{display:inline-block;padding:2px 8px;border-radius:999px;background:#334155;font-size:12px}</style></head><body>
+<header><h1>멀티 에이전트 작업 보드</h1>
+<p>실제 수행 보드입니다. 목표를 넣으면 작업으로 분해되고, 뮤즈 폴링 워커가 협업 논의 하이브리드(뮤즈 실행자 안 + 코덱스 반론 안, 판정 후 실행)로 수행해 논의 기록과 결과를 제출합니다.</p>
+<p><span class="badge">뮤즈 폴링 30분</span> <span class="badge">코덱스 연결됨</span> <span class="badge">피클 핸드오프</span> <span class="badge">클로드 미연결</span></p>
+<div class="row"><input id="server" placeholder="중계 서버 주소 (https://...)" style="width:min(420px,70vw)"><input id="token" type="password" placeholder="API 토큰"><button onclick="connect()">연결</button></div>
+<div class="row"><input id="goal" placeholder="프로젝트 목표 입력"><button onclick="addProject()">분해</button><button onclick="load()">새로고침</button></div>
+<p id="msg"><small>중계 서버 주소와 토큰을 입력해 연결하세요. 서버가 배포되기 전에는 실제 수행 큐에 닿을 수 없습니다.</small></p></header>
 <main><div class="cols" id="cols"></div></main>
 <script>
-const lanes=[['approval_required','승인 대기'],['queued','대기'],['running','실행·검토'],['done','완료']];
-let tasks=JSON.parse(localStorage.getItem('aq-tasks')||'[]');
-function save(){localStorage.setItem('aq-tasks',JSON.stringify(tasks));render()}
-function addProject(){const g=document.getElementById('goal').value.trim();if(!g)return;
-['조사','문서 작성','검토'].forEach((s,i)=>tasks.push({id:Date.now()+i,title:s+': '+g,status:i===2?'approval_required':'queued'}));
-document.getElementById('goal').value='';save()}
-function runWorker(){const t=tasks.find(t=>t.status==='queued');if(!t){alert('실행할 대기 작업이 없습니다. 승인 대기 작업은 먼저 승인하세요.');return}
-t.status='running';render();setTimeout(()=>{t.status='done';t.result='산출물 생성·검토 완료';save()},700)}
-function approve(id){tasks.find(t=>t.id===id).status='queued';save()}
-function resetAll(){tasks=[];save()}
-function render(){document.getElementById('cols').innerHTML=lanes.map(([k,label])=>`<section class="col"><h3>${label}</h3>${
-tasks.filter(t=>t.status===k).map(t=>`<div class="card">${t.title}${t.result?`<br><small>${t.result}</small>`:''}${
-k==='approval_required'?`<br><button onclick="approve(${t.id})">승인</button>`:''}</div>`).join('')||'<small>없음</small>'}</section>`).join('')}
-render();
+const lanes=[['approval_required','승인 대기'],['queued','대기'],['claimed','인수'],['running','실행·논의'],['review','검토'],['done','완료'],['failed','실패']];
+let server=localStorage.getItem('aq-server')||'',token=localStorage.getItem('aq-token')||'',tasks=[];
+document.getElementById('server').value=server;document.getElementById('token').value=token;
+function headers(){return{'Content-Type':'application/json','Authorization':'Bearer '+token}}
+function connect(){server=document.getElementById('server').value.trim().replace(/\/$/,'');token=document.getElementById('token').value.trim();
+localStorage.setItem('aq-server',server);localStorage.setItem('aq-token',token);load()}
+async function load(){if(!server||!token){render();return}
+try{const r=await fetch(server+'/api/tasks',{headers:headers()});const d=await r.json();tasks=d.tasks||[];
+document.getElementById('msg').innerHTML='<small>연결됨 · 작업 '+tasks.length+'개 · 15초마다 자동 새로고침</small>'}catch(e){
+document.getElementById('msg').innerHTML='<small>연결 실패: 서버 주소와 토큰을 확인하세요.</small>'}render()}
+async function addProject(){const g=document.getElementById('goal').value.trim();if(!g)return;
+await fetch(server+'/api/projects',{method:'POST',headers:headers(),body:JSON.stringify({goal:g})});
+document.getElementById('goal').value='';load()}
+async function approve(id){await fetch(server+'/api/tasks/'+id+'/approve',{method:'POST',headers:headers()});load()}
+function esc(s){const d=document.createElement('div');d.textContent=s||'';return d.innerHTML}
+function render(){document.getElementById('cols').innerHTML=lanes.map(([k,label])=>'<section class="col"><h3>'+label+'</h3>'+
+(tasks.filter(t=>t.status===k).map(t=>'<div class="card"><b>'+esc(t.title)+'</b><br><small>담당: '+esc(t.assignee||'muse')+'</small>'+
+(t.discussion?'<details><summary>논의 기록</summary>'+esc(t.discussion)+'</details>':'')+
+(t.result?'<br><small>'+esc(t.result)+'</small>':'')+
+(k==='approval_required'?'<br><button onclick="approve(\''+t.id+'\')">승인</button>':'')+'</div>').join('')||'<small>없음</small>')+'</section>').join('')}
+render();load();setInterval(load,15000);
 </script></body></html>
