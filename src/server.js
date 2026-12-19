@@ -54,6 +54,22 @@ const server = http.createServer(async (req, res) => {
   if (!p.startsWith('/api/')) return send(res, 404, { error: 'not found' });
   if (!authed(req)) return send(res, 401, { error: 'unauthorized' });
 
+  // 실시간 채팅: 무료 티어 모델 키가 있으면 직접 호출, 없으면 큐 접수 응답
+  if (p === '/api/chat' && req.method === 'POST') {
+    const b = await readBody(req);
+    const key = process.env.GEMINI_API_KEY;
+    if (!key) return send(res, 200, { reply: '접수했어요. 무료 티어 모델 키가 연결되면 실시간으로 답하고, 지금은 에이전트 논의 후 결과를 알려드릴게요.' });
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${key}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: String(b.text || '') }] }] }),
+      });
+      const j = await r.json();
+      const reply = j.candidates?.[0]?.content?.parts?.map((x) => x.text).join('') || '응답을 만들지 못했어요.';
+      return send(res, 200, { reply });
+    } catch { return send(res, 200, { reply: '모델 호출에 실패했어요. 큐로 접수해 논의 후 알려드릴게요.' }); }
+  }
+
   // 작업 등록
   if (p === '/api/tasks' && req.method === 'POST') {
     const b = await readBody(req);

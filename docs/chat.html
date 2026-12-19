@@ -6,7 +6,7 @@ function add(cls,text){const d=document.createElement('div');d.className='msg '+
 function save(){server=document.getElementById('server').value.trim().replace(/\/$/,'');token=document.getElementById('token').value.trim();localStorage.setItem('aq-server',server);localStorage.setItem('aq-token',token);add('sys','연결됨');load()}
 function headers(){return{'Content-Type':'application/json','Authorization':'Bearer '+token}}
 async function load(){if(!server||!token)return;try{const r=await fetch(server+'/api/tasks',{headers:headers()});const j=await r.json();(j.tasks||[]).forEach(t=>{if(!seen[t.id+':'+t.status]){seen[t.id+':'+t.status]=1;if(t.status==='done'&&t.result)add('agent','✅ '+t.title+'\n'+t.result);else if(t.status==='claimed')add('sys','⏳ 인수됨: '+t.title)}})}catch(e){}}
-async function send(){const el=document.getElementById('text');const text=el.value.trim();if(!text)return;el.value='';add('user',text);if(!server||!token){add('sys','먼저 중계 주소와 토큰을 연결하세요');return}await fetch(server+'/api/projects',{method:'POST',headers:headers(),body:JSON.stringify({goal:text})});add('agent','접수했어요. 실행자와 반론자가 논의 중이에요.');load()}
+async function send(){const el=document.getElementById('text');const text=el.value.trim();if(!text)return;el.value='';add('user',text);if(!server||!token){add('sys','먼저 중계 주소와 토큰을 연결하세요');return}const cr=await fetch(server+'/api/chat',{method:'POST',headers:headers(),body:JSON.stringify({text})});const cj=await cr.json();add('agent',cj.reply);await fetch(server+'/api/projects',{method:'POST',headers:headers(),body:JSON.stringify({goal:text})});add('agent','접수했어요. 실행자와 반론자가 논의 중이에요.');load()}
 add('agent','안녕하세요. 목표를 말씀해 주세요. 실행자와 반론자가 논의하고, 판정 후 수행해 결과를 여기로 알려드릴게요.');
 load();setInterval(load,3000);
 </script></body></html>
