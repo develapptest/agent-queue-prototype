@@ -1,0 +1,27 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>멀티 에이전트 작업 보드</title>
+<style>body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}header{padding:20px}main{padding:0 20px 20px}
+input,button{padding:10px;border-radius:8px;border:1px solid #334155}input{width:min(520px,70vw);background:#1e293b;color:#fff}
+button{background:#2563eb;color:#fff;cursor:pointer}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:16px}
+.col{background:#1e293b;border-radius:12px;padding:12px;min-height:160px}.card{background:#0f172a;border:1px solid #334155;border-radius:10px;padding:10px;margin:8px 0}
+small{color:#94a3b8}.row{display:flex;gap:8px;flex-wrap:wrap}</style></head><body>
+<header><h1>멀티 에이전트 작업 보드</h1><p>프로젝트 목표를 넣으면 조사·문서·검토 작업으로 분해됩니다. 워커 실행은 시뮬레이션이며, 실제 수행은 뮤즈 예약 작업 폴링으로 연결됩니다.</p>
+<div class="row"><input id="goal" placeholder="프로젝트 목표 입력"><button onclick="addProject()">분해</button>
+<button onclick="runWorker()">워커 실행</button><button onclick="resetAll()">초기화</button></div></header>
+<main><div class="cols" id="cols"></div></main>
+<script>
+const lanes=[['approval_required','승인 대기'],['queued','대기'],['running','실행·검토'],['done','완료']];
+let tasks=JSON.parse(localStorage.getItem('aq-tasks')||'[]');
+function save(){localStorage.setItem('aq-tasks',JSON.stringify(tasks));render()}
+function addProject(){const g=document.getElementById('goal').value.trim();if(!g)return;
+['조사','문서 작성','검토'].forEach((s,i)=>tasks.push({id:Date.now()+i,title:s+': '+g,status:i===2?'approval_required':'queued'}));
+document.getElementById('goal').value='';save()}
+function runWorker(){const t=tasks.find(t=>t.status==='queued');if(!t){alert('실행할 대기 작업이 없습니다. 승인 대기 작업은 먼저 승인하세요.');return}
+t.status='running';render();setTimeout(()=>{t.status='done';t.result='산출물 생성·검토 완료';save()},700)}
+function approve(id){tasks.find(t=>t.id===id).status='queued';save()}
+function resetAll(){tasks=[];save()}
+function render(){document.getElementById('cols').innerHTML=lanes.map(([k,label])=>`<section class="col"><h3>${label}</h3>${
+tasks.filter(t=>t.status===k).map(t=>`<div class="card">${t.title}${t.result?`<br><small>${t.result}</small>`:''}${
+k==='approval_required'?`<br><button onclick="approve(${t.id})">승인</button>`:''}</div>`).join('')||'<small>없음</small>'}</section>`).join('')}
+render();
+</script></body></html>
