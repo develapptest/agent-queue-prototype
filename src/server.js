@@ -60,7 +60,7 @@ const server = http.createServer(async (req, res) => {
     const key = process.env.GEMINI_API_KEY;
     if (!key) return send(res, 200, { reply: '접수했어요. 무료 티어 모델 키가 연결되면 실시간으로 답하고, 지금은 에이전트 논의 후 결과를 알려드릴게요.' });
     try {
-      const call = async (prompt) => { const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${process.env.GEMINI_API_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig:{maxOutputTokens:2048} }) }); const j = await r.json(); return j.candidates?.[0]?.content?.parts?.map((x) => x.text).join('') || ('응답 실패: ' + (j.error?.message || '')); };
+      const call = async (prompt) => { const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${process.env.GEMINI_API_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig:{maxOutputTokens:2048} }) }); const j = await r.json(); const text = j.candidates?.[0]?.content?.parts?.map((x) => x.text).join(''); if (text) return text; const msg = j.error?.message || ''; if (/quota|RESOURCE_EXHAUSTED/i.test(msg)) return '__QUOTA__'; return '__ERROR__'; };
       const q = ('이전 대화:\n' + (b.history||[]).map(h=>h.text).join('\n').slice(-3000) + '\n현재 요청: ' + String(b.text || '')).slice(-4000);
       // stream:true면 에이전트 턴이 끝나는 즉시 한 줄씩(NDJSON) 흘려보내
       // 클라이언트가 말풍선을 차례로 띄울 수 있게 한다.
@@ -73,6 +73,7 @@ const server = http.createServer(async (req, res) => {
       const emit = (agent, text) => { if (stream) res.write(JSON.stringify({ agent, text }) + '\n'); };
       // 쿼터 절약: 메시지당 모델 호출 1회로 세 역할을 모두 생성하고 마커로 분리한다.
       const all = await call('세 에이전트가 논의합니다. 아래 형식 그대로, 마커를 정확히 지켜 한국어로 간결히 답하세요.\n[실행자]\n목표에 대한 실행안\n[반론자]\n실행안의 약점과 리스크\n[판정자]\n실행안과 반론을 본 최종 결론\n\n목표: ' + q);
+      if (all === '__QUOTA__' || all === '__ERROR__') { const text = all === '__QUOTA__' ? '무료 모델의 오늘 사용 한도가 소진됐어요. 한도가 초기화되는 오후 5시쯤 다시 시도해 주세요. 급한 논의는 이 채팅(Muse)에 남겨 주시면 바로 이어받을게요.' : '모델 호출에 실패했어요. 잠시 후 다시 시도해 주세요.'; emit('시스템', text); if (stream) return res.end(); return send(res, 200, { reply: text, turns: [{ agent: '시스템', text }] }); }
       const part = (name, next) => { const m = all.match(new RegExp('\\[' + name + '\\]([\\s\\S]*?)(?=\\[' + next + '\\]|$)')); return m ? m[1].trim() : ''; };
       const a = part('실행자', '반론자') || all;
       const c = part('반론자', '판정자');
