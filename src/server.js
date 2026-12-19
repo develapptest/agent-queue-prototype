@@ -60,13 +60,12 @@ const server = http.createServer(async (req, res) => {
     const key = process.env.GEMINI_API_KEY;
     if (!key) return send(res, 200, { reply: '접수했어요. 무료 티어 모델 키가 연결되면 실시간으로 답하고, 지금은 에이전트 논의 후 결과를 알려드릴게요.' });
     try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${key}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: String(b.text || '').slice(0,2000) }] }], generationConfig:{maxOutputTokens:2048} }),
-      });
-      const j = await r.json();
-      const reply = j.candidates?.[0]?.content?.parts?.map((x) => x.text).join('') || ('응답 실패: ' + (j.error?.message || JSON.stringify(j).slice(0,200)));
-      return send(res, 200, { reply });
+      const call = async (prompt) => { const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${process.env.GEMINI_API_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig:{maxOutputTokens:1024} }) }); const j = await r.json(); return j.candidates?.[0]?.content?.parts?.map((x) => x.text).join('') || ('응답 실패: ' + (j.error?.message || '')); };
+      const q = String(b.text || '').slice(0,2000);
+      const a = await call('당신은 실행자 에이전트입니다. 다음 목표에 대한 실행안을 한국어로 간결히 제시하세요: ' + q);
+      const c = await call('당신은 반론자 에이전트입니다. 다음 실행안의 약점과 리스크를 한국어로 간결히 지적하세요. 목표: ' + q + '\n실행안: ' + a);
+      const d = await call('당신은 판정자 에이전트입니다. 실행안과 반론을 보고 최종 결론을 한국어로 간결히 내리세요. 목표: ' + q + '\n실행안: ' + a + '\n반론: ' + c);
+      send(res, 200, { reply: d, turns: [{agent:'실행자',text:a},{agent:'반론자',text:c},{agent:'판정자',text:d}] });
     } catch { return send(res, 200, { reply: '모델 호출에 실패했어요. 큐로 접수해 논의 후 알려드릴게요.' }); }
   }
 
