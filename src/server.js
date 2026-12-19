@@ -28,7 +28,9 @@ let db = load();
 
 function send(res, code, body) {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
-  res.writeHead(code, { 'Content-Type': typeof body === 'string' ? 'text/html; charset=utf-8' : 'application/json' });
+  res.writeHead(code, { 'Content-Type': typeof body === 'string' ? 'text/html; charset=utf-8' : 'application/json',
+    'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' });
   res.end(text);
 }
 function readBody(req) {
@@ -48,6 +50,7 @@ const server = http.createServer(async (req, res) => {
   if (p === '/' && req.method === 'GET') {
     return send(res, 200, fs.readFileSync(path.join(__dirname, 'board.html'), 'utf8'));
   }
+  if (req.method === 'OPTIONS') return send(res, 204, '');
   if (!p.startsWith('/api/')) return send(res, 404, { error: 'not found' });
   if (!authed(req)) return send(res, 401, { error: 'unauthorized' });
 
