@@ -65,7 +65,7 @@ const server = http.createServer(async (req, res) => {
         body: JSON.stringify({ contents: [{ parts: [{ text: String(b.text || '').slice(0,2000) }] }], generationConfig:{maxOutputTokens:512} }),
       });
       const j = await r.json();
-      const reply = j.candidates?.[0]?.content?.parts?.map((x) => x.text).join('') || '응답을 만들지 못했어요.';
+      const reply = j.candidates?.[0]?.content?.parts?.map((x) => x.text).join('') || ('응답 실패: ' + (j.error?.message || JSON.stringify(j).slice(0,200)));
       return send(res, 200, { reply });
     } catch { return send(res, 200, { reply: '모델 호출에 실패했어요. 큐로 접수해 논의 후 알려드릴게요.' }); }
   }
