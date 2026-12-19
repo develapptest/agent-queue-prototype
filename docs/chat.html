@@ -11,7 +11,7 @@ const names=['실행자','반론자','판정자'];let turn=0;const wait=document
 try{const cr=await fetch(server+'/api/chat',{method:'POST',headers:headers(),body:JSON.stringify({text,history:hist.slice(-10),stream:true})});
 if((cr.headers.get('content-type')||'').includes('ndjson')&&cr.body){const reader=cr.body.getReader();const dec=new TextDecoder();let buf='';
 while(true){const{done,value}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);if(!line.trim())continue;const x=JSON.parse(line);wait.remove();add('agent',(x.agent?'['+x.agent+'] ':'')+x.text);turn++;if(turn<names.length){wait.textContent=names[turn]+' 논의 중…';chat.appendChild(wait);chat.scrollTop=chat.scrollHeight}}}}
-else{const cj=await cr.json();wait.remove();(cj.turns||[{agent:'',text:cj.reply}]).forEach(x=>add('agent',(x.agent?'['+x.agent+'] ':'')+x.text))}}
+else{const cj=await cr.json();wait.remove();(cj.turns||[{agent:'',text:cj.reply||cj.error||'응답이 비어 있어요. 토큰을 확인해 주세요.'}]).forEach(x=>add('agent',(x.agent?'['+x.agent+'] ':'')+x.text))}}
 catch(e){wait.remove();add('sys','실시간 논의 연결에 실패했어요. 작업으로는 접수할게요.')}
 if(/실행|수행|작업으로|만들어/.test(text)){await fetch(server+'/api/projects',{method:'POST',headers:headers(),body:JSON.stringify({goal:text})});add('sys','작업으로 접수했어요. 수행 결과는 여기로 알려드릴게요.');load()}}
 if(!hist.length)add('agent','안녕하세요. 목표를 말씀해 주세요. 실행자와 반론자가 논의하고, 판정 후 수행해 결과를 여기로 알려드릴게요.',false);
