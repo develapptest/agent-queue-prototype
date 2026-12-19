@@ -121,7 +121,7 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { task });
   }
 
-  const m = p.match(/^\/api\/tasks\/([\w-]+)\/(approve|status|reply)$/);
+  const m = p.match(/^\/api\/tasks\/([\w-]+)\/(approve|status|reply|comment|discuss)$/);
   if (m && req.method === 'POST') {
     const task = db.tasks.find((t) => t.id === m[1]);
     if (!task) return send(res, 404, { error: 'task not found' });
@@ -140,8 +140,17 @@ const server = http.createServer(async (req, res) => {
         return send(res, 409, { error: `cannot reply in status ${task.status}` });
       }
       task.result = String(b.result || '').slice(0, 20000);
+      if (b.discussion) task.discussion = String(b.discussion).slice(0, 20000);
       task.status = b.needsReview ? 'review' : 'done';
       log(task, 'reply', b.by);
+    } else if (m[2] === 'comment') {
+      task.comments = task.comments || [];
+      task.comments.push({ by: b.by || 'user', text: String(b.text || '').slice(0, 2000), at: new Date().toISOString() });
+      log(task, 'comment', b.by || 'user');
+    } else if (m[2] === 'discuss') {
+      task.discussion = String(b.discussion || '').slice(0, 20000);
+      task.status = 'review';
+      log(task, 'discussion_open', b.by);
     }
     save(db);
     return send(res, 200, task);

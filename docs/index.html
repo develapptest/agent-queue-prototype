@@ -28,11 +28,12 @@ async function addProject(){const g=document.getElementById('goal').value.trim()
 await fetch(server+'/api/projects',{method:'POST',headers:headers(),body:JSON.stringify({goal:g})});
 document.getElementById('goal').value='';load()}
 async function approve(id){await fetch(server+'/api/tasks/'+id+'/approve',{method:'POST',headers:headers()});load()}
+async function comment(id){const el=document.getElementById('c-'+id);const text=el.value.trim();if(!text)return;await fetch(server+'/api/tasks/'+id+'/comment',{method:'POST',headers:headers(),body:JSON.stringify({by:'user',text})});load()}
 function esc(s){const d=document.createElement('div');d.textContent=s||'';return d.innerHTML}
 function render(){document.getElementById('cols').innerHTML=lanes.map(([k,label])=>'<section class="col"><h3>'+label+'</h3>'+
 (tasks.filter(t=>t.status===k).map(t=>'<div class="card"><b>'+esc(t.title)+'</b><br><small>담당: '+esc(t.assignee||'muse')+'</small>'+
 (t.discussion?'<details><summary>논의 기록</summary>'+esc(t.discussion)+'</details>':'')+
-(t.result?'<br><small>'+esc(t.result)+'</small>':'')+
+(t.result?'<br><small>'+esc(t.result)+'</small>':'')+((t.comments||[]).map(c=>'<br><small>유저: '+esc(c.text)+'</small>').join(''))+'<br><input id="c-'+t.id+'" placeholder="논의 코멘트" style="width:70%"><button onclick="comment(\''+t.id+'\')">참여</button>'+
 (k==='approval_required'?'<br><button onclick="approve(\''+t.id+'\')">승인</button>':'')+'</div>').join('')||'<small>없음</small>')+'</section>').join('')}
 render();load();setInterval(load,15000);
 </script></body></html>
