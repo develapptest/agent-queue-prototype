@@ -62,11 +62,27 @@ const server = http.createServer(async (req, res) => {
     try {
       const call = async (prompt) => { const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${process.env.GEMINI_API_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig:{maxOutputTokens:1024} }) }); const j = await r.json(); return j.candidates?.[0]?.content?.parts?.map((x) => x.text).join('') || ('응답 실패: ' + (j.error?.message || '')); };
       const q = ('이전 대화:\n' + (b.history||[]).map(h=>h.text).join('\n').slice(-3000) + '\n현재 요청: ' + String(b.text || '')).slice(-4000);
+      // stream:true면 에이전트 턴이 끝나는 즉시 한 줄씩(NDJSON) 흘려보내
+      // 클라이언트가 말풍선을 차례로 띄울 수 있게 한다.
+      const stream = b.stream === true;
+      if (stream) {
+        res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8',
+          'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Cache-Control': 'no-cache' });
+      }
+      const emit = (agent, text) => { if (stream) res.write(JSON.stringify({ agent, text }) + '\n'); };
       const a = await call('당신은 실행자 에이전트입니다. 다음 목표에 대한 실행안을 한국어로 간결히 제시하세요: ' + q);
+      emit('실행자', a);
       const c = await call('당신은 반론자 에이전트입니다. 다음 실행안의 약점과 리스크를 한국어로 간결히 지적하세요. 목표: ' + q + '\n실행안: ' + a);
+      emit('반론자', c);
       const d = await call('당신은 판정자 에이전트입니다. 실행안과 반론을 보고 최종 결론을 한국어로 간결히 내리세요. 목표: ' + q + '\n실행안: ' + a + '\n반론: ' + c);
+      emit('판정자', d);
+      if (stream) return res.end();
       send(res, 200, { reply: d, turns: [{agent:'실행자',text:a},{agent:'반론자',text:c},{agent:'판정자',text:d}] });
-    } catch { return send(res, 200, { reply: '모델 호출에 실패했어요. 큐로 접수해 논의 후 알려드릴게요.' }); }
+    } catch {
+      if (res.headersSent) { res.write(JSON.stringify({ agent: '시스템', text: '모델 호출에 실패했어요. 큐로 접수해 논의 후 알려드릴게요.' }) + '\n'); return res.end(); }
+      return send(res, 200, { reply: '모델 호출에 실패했어요. 큐로 접수해 논의 후 알려드릴게요.' });
+    }
   }
 
   // 작업 등록
